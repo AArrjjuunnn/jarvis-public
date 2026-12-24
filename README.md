@@ -1,42 +1,32 @@
-# JARVIS Web Assistant v2.0
+# JARVIS Web Assistant
 
-A static, mobile-first assistant designed for GitHub Pages. It does not require Node.js, Python, a backend server, or a Mac.
+GitHub Pages frontend + Cloudflare Worker backend + Groq-hosted Llama 3.2 3B.
 
-## Included
-- Responsive JARVIS interface suitable for iPhone and desktop
-- Search-first workflow using DuckDuckGo Instant Answer results
-- OpenAI-compatible chat completion connection (Gemini's OpenAI-compatible endpoint is prefilled)
-- Local chat history and notes using browser storage
-- Voice output and browser speech recognition where supported; iPhone keyboard dictation fallback
-- Honest status handling for no internet, missing AI configuration, search failure, and AI service errors
-- PWA manifest for Add to Home Screen
+## Architecture
+- Frontend: this repository, hosted on GitHub Pages.
+- Backend: `worker.js`, deployed to Cloudflare Workers.
+- Model: Groq model ID `llama-3.2-3b-preview`.
+- Secret: `GROQ_API_KEY`, stored only in Cloudflare Worker secrets.
+- The browser never receives the Groq API key.
 
-## Important limitations
-1. GitHub Pages only serves static files. It does not host an AI model.
-2. The default endpoint/model are prefilled, but you must supply your own API key in Settings. Provider pricing, free quotas, model availability, and age/eligibility requirements can change. Check the provider's terms before creating or using an account.
-3. The key is saved in this browser's local storage and sent directly to the provider. It is not embedded in the source files or uploaded to GitHub, but browser storage is not a secure secret vault. Do not use this approach for a shared/public deployment or a key with sensitive permissions.
-4. DuckDuckGo Instant Answer is not a full general web search API. It can return no result for many queries. When it returns no useful material, JARVIS tells the model that search results were unavailable rather than inventing citations. A stronger search provider can be integrated later.
-5. iOS Safari support for microphone speech recognition varies. If the microphone button cannot capture speech, use the iPhone keyboard's dictation button. Speech output uses browser speech synthesis.
-6. Chats and notes are stored locally in the current browser. They do not sync between devices and may be lost if browser data is cleared.
+## Deploy the backend
+1. Create/sign in to a Cloudflare account. If the service requires an adult account holder, ask a parent/guardian to handle the account and billing settings.
+2. In Cloudflare, open **Workers & Pages** and create a Worker from the GitHub repository `aarrjjuunnn/jarvis-public`.
+3. Set the Worker entry point to `worker.js` and use the included `wrangler.jsonc` configuration. Deploy it.
+4. In the Worker settings, open **Variables and Secrets** and add a secret named `GROQ_API_KEY`. Paste the key generated in GroqCloud. Never add it to GitHub or this website.
+5. Confirm the Worker URL, normally `https://jarvis-api.<your-account-subdomain>.workers.dev`.
+6. Open the JARVIS website, select Settings, and enter the full URL ending in `/api/chat`.
 
-## Publish to your existing GitHub Pages repository
-1. Download and extract the ZIP.
-2. Open your `jarvis-public` repository on GitHub.
-3. Upload the contents of this folder to the repository root, replacing the old `index.html`, `app.js`, and `style.css` when prompted. Keep the repository's existing Pages workflow if it already works.
-4. Commit the changes to `main`.
-5. Wait for the GitHub Pages deployment action to finish.
-6. Open `https://aarrjjuunnn.github.io/jarvis-public/`.
+## Test
+Open the JARVIS site and ask: `Say hello and identify the model you are running.`
+If the Worker returns an error, inspect the Worker logs and confirm the secret is named exactly `GROQ_API_KEY`.
 
-## Configure the AI
-1. Open JARVIS and select the gear icon.
-2. The default endpoint is `https://generativelanguage.googleapis.com/v1beta/openai/` and the default model is `gemini-2.5-flash`.
-3. Add your own API key from a provider that supports OpenAI-compatible Chat Completions.
-4. Save settings and send a test prompt.
+## Limits and caveats
+- Cloudflare Workers Free currently includes up to 100,000 requests/day, subject to its CPU and other account limits. This is the backend request allowance, not free Groq inference. See Cloudflare's current limits: https://developers.cloudflare.com/workers/platform/limits/
+- Groq model availability and free-tier token/request quotas are separate and can change. The selected Llama 3.2 3B model is documented as a preview model. If Groq retires it or your account cannot access it, the Worker will return the provider's error rather than silently switching models.
+- The Worker applies a basic per-IP limit of 10 requests/minute. It is a public endpoint, so do not publish the Worker URL as a general API.
+- Browser voice recognition is not supported consistently on iPhone. The site must remain open and active for wake-word listening; iOS will not allow a normal webpage to keep listening when Safari is closed or the phone is locked.
+- Chat history remains in each browser's local storage and does not sync between devices.
 
-If your provider uses a different endpoint or model, replace those fields in Settings. The key is never part of the repository files.
-
-## iPhone installation
-Open the published HTTPS URL in Safari, tap Share, choose Add to Home Screen, then Add. This creates a home-screen web app shortcut. It is still a web app, not a native iOS binary.
-
-### If the old prototype keeps appearing
-The updated script attempts to unregister the old prototype service worker and remove JARVIS-named caches. If Safari still shows the old interface after deployment, close the installed web app, clear the website data for the GitHub Pages site in Safari settings, then reopen the URL.
+## Existing GitHub Pages site
+https://aarrjjuunnn.github.io/jarvis-public/
