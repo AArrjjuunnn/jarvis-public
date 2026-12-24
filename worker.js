@@ -1,5 +1,5 @@
 const ALLOWED_ORIGIN = "https://aarrjjuunnn.github.io";
-const MODEL = "llama-3.2-3b-preview";
+const MODEL = "openai/gpt-oss-20b";
 
 function cors(origin) {
   const allowed = origin === ALLOWED_ORIGIN;
