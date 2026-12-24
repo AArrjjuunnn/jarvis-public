@@ -63,11 +63,9 @@
   <dialog id="settingsDialog" class="settings-dialog">
     <form method="dialog" class="settings-header"><div><p class="eyebrow">CONFIGURATION</p><h2>System settings</h2></div><button class="icon-button" aria-label="Close settings">✕</button></form>
     <div class="settings-body">
-      <div class="notice"><strong>AI connection required</strong><p>GitHub Pages cannot run an AI model or hide API credentials. Add your own compatible AI endpoint and key below. These settings stay in this browser and are never committed to GitHub, but requests go directly to your chosen provider.</p></div>
-      <label>API endpoint<input id="apiEndpoint" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta/openai/"></label>
-      <label>Model name<input id="modelName" type="text" placeholder="gemini-2.5-flash"></label>
-      <label>API key<input id="apiKey" type="password" autocomplete="off" placeholder="Paste your personal API key"></label>
-      <div class="settings-note">Use a provider that supports the OpenAI-compatible Chat Completions format. Never paste a private key into the source code or GitHub repository. Browser storage is convenient, not a secure vault.</div>
+      <div class="notice"><strong>Cloud AI connection</strong><p>JARVIS sends questions to your private Cloudflare Worker, which calls Groq's hosted Llama 3.2 3B model. Your Groq API key stays in Cloudflare and is never placed in this website.</p></div>
+      <label>Cloudflare Worker URL<input id="apiEndpoint" type="url" placeholder="https://jarvis-api.YOUR-SUBDOMAIN.workers.dev/api/chat"></label>
+      <div class="settings-note">Deploy the included worker.js to Cloudflare Workers, add GROQ_API_KEY as a Worker secret, then paste the Worker URL here. Do not put your Groq key in this website or GitHub.</div>
       <label class="toggle-row"><input id="speakReplies" type="checkbox"> Speak JARVIS responses aloud</label>
       <label class="toggle-row"><input id="searchFirst" type="checkbox" checked> Always search before AI answers</label>
       <div class="settings-buttons"><button id="saveSettings" type="button" class="primary-button">Save settings</button><button id="clearSettings" type="button" class="secondary-button">Clear credentials</button></div>
