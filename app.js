@@ -4,12 +4,12 @@ const $ = (id) => document.getElementById(id);
 const els = {
   form: $('chatForm'), input: $('messageInput'), conversation: $('conversation'), welcome: $('welcome'),
   activity: $('activity'), activityText: $('activityText'), send: $('sendButton'), network: $('networkState'),
-  dialog: $('settingsDialog'), endpoint: $('apiEndpoint'), model: $('modelName'), key: $('apiKey'),
+  dialog: $('settingsDialog'), endpoint: $('apiEndpoint'),
   speak: $('speakReplies'), searchFirst: $('searchFirst'), settingsMessage: $('settingsMessage'),
   aiStatus: $('aiStatus'), history: $('chatHistory'), mic: $('micButton'), voiceHint: $('voiceHint')
 };
 const STORE = { settings: 'jarvis-v2-settings', chats: 'jarvis-v2-chats', active: 'jarvis-v2-active' };
-const DEFAULTS = { endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-2.5-flash', apiKey: '', speak: false, searchFirst: true };
+const DEFAULTS = { endpoint: '', speak: false, searchFirst: true };
 let settings = load(STORE.settings, DEFAULTS);
 let chats = load(STORE.chats, []);
 let activeId = localStorage.getItem(STORE.active) || null;
@@ -69,7 +69,7 @@ function addMessage(role, content, sources = []) {
 function setActivity(text) { els.activityText.textContent = text; els.activity.classList.remove('hidden'); els.send.disabled = true; busy = true; }
 function clearActivity() { els.activity.classList.add('hidden'); els.send.disabled = false; busy = false; }
 function updateNetwork() { const online = navigator.onLine; els.network.classList.toggle('offline', !online); els.network.innerHTML = `<i></i> ${online ? 'NETWORK AVAILABLE' : 'NO INTERNET'}`; $('mobileStatus').textContent = online ? 'NETWORK AVAILABLE' : 'OFFLINE'; }
-function updateAIStatus() { const configured = Boolean(settings.endpoint && settings.model && settings.apiKey); els.aiStatus.textContent = configured ? 'AI CONFIGURED' : 'AI NOT CONFIGURED'; }
+function updateAIStatus() { const configured = Boolean(settings.endpoint); els.aiStatus.textContent = configured ? 'CLOUD AI CONNECTED' : 'CLOUD AI NOT CONFIGURED'; }
 
 // A lightweight search pass. DuckDuckGo Instant Answer provides abstracts and related topics,
 // not a complete search index. We label the results honestly and never invent citations.
@@ -99,25 +99,23 @@ async function webSearch(query) {
   return { sources: results, status: results.length ? status : (status === 'service_error' ? status : 'no_results') };
 }
 async function askAI(question, sources, history) {
-  if (!settings.apiKey || !settings.endpoint || !settings.model) throw new Error('AI_NOT_CONFIGURED');
-  const endpoint = settings.endpoint.replace(/\/+$/, '') + '/chat/completions';
+  if (!settings.endpoint) throw new Error('AI_NOT_CONFIGURED');
   const context = sources.length ? sources.map((s, i) => `[${i + 1}] ${s.title}\nURL: ${s.url}\nInformation: ${s.snippet}`).join('\n\n') : 'No usable search results were retrieved. Do not pretend that a web search was successful. Explicitly distinguish this from a successful search with no matching results, and answer only if you can clearly label general knowledge as unverified current information.';
-  const system = `You are JARVIS, a concise and capable personal assistant. The application attempts web search before sending questions to you. Use the supplied web material when relevant. Cite claims using [1], [2], etc. only when supported by the matching source. Never invent sources, quotes, facts, or URLs. If search material is missing or weak, explicitly say so and separate general knowledge from current verified information. If sources conflict, explain the conflict. Do not claim to have browsed beyond the supplied material. Be clear, accurate, and useful.\n\nWEB SEARCH MATERIAL:\n${context}`;
+  const system = `You are JARVIS, a concise and capable personal assistant. Use supplied web material when relevant. Cite claims using [1], [2], etc. only when supported by the matching source. Never invent sources, quotes, facts, or URLs. If search material is missing or weak, explicitly say so and separate general knowledge from current verified information. If sources conflict, explain the conflict. Be clear, accurate, and useful.\n\nWEB SEARCH MATERIAL:\n${context}`;
   const messages = [{ role: 'system', content: system }];
   history.slice(-8).forEach(item => { if (item.role === 'user' || item.role === 'assistant') messages.push({ role: item.role, content: item.content }); });
   messages.push({ role: 'user', content: question });
-  const response = await fetch(endpoint, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.apiKey}` },
-    body: JSON.stringify({ model: settings.model, messages, temperature: 0.4 })
+  const response = await fetch(settings.endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, temperature: 0.4 })
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw new Error(`AI service error (${response.status}). ${detail.slice(0, 260)}`);
+    throw new Error(`Cloud AI error (${response.status}). ${detail.slice(0, 260)}`);
   }
   const data = await response.json();
-  const answer = data.choices?.[0]?.message?.content;
-  if (!answer || typeof answer !== 'string') throw new Error('The AI provider returned an empty or unsupported response.');
-  return answer;
+  if (!data.answer || typeof data.answer !== 'string') throw new Error('The cloud backend returned an empty or unsupported response.');
+  return data.answer;
 }
 function isLocalCommand(text) { return /^(help|what time is it|time|what is today's date|date|read notes|show notes|clear notes|remember\s+|note\s+|calculate\s+)/i.test(text.trim()); }
 function getNotes() { return load('jarvis-v2-notes', []); }
@@ -152,7 +150,7 @@ async function submitMessage(text) {
     let search = { sources: [], status: 'skipped' };
     if (settings.searchFirst) { setActivity('Searching the web first…'); search = await webSearch(question); }
     const sources = search.sources;
-    if (!settings.apiKey) {
+    if (!settings.endpoint) {
       clearActivity();
       if (sources.length) {
         const summary = sources.map((s, i) => `${i + 1}. ${s.title}\n${s.snippet}`).join('\n\n');
@@ -171,15 +169,15 @@ async function submitMessage(text) {
     addMessage('assistant', answer, sources);
     if (settings.speak) speakText(answer);
   } catch (error) {
-    const message = error.message === 'AI_NOT_CONFIGURED' ? 'AI is not configured. Open Settings to connect a model.' : error.message;
+    const message = error.message === 'AI_NOT_CONFIGURED' ? 'Cloud AI is not configured. Open Settings and paste your Cloudflare Worker URL.' : error.message;
     addMessage('assistant', `I could not complete that request. ${message}\n\nYour message was not silently treated as a successful search. Check your connection, endpoint, model name, and provider limits.`);
   } finally { clearActivity(); }
 }
 function speakText(text) { if (!('speechSynthesis' in window)) return; window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.rate = 1; utterance.pitch = .92; window.speechSynthesis.speak(utterance); }
-function openSettings() { els.endpoint.value = settings.endpoint; els.model.value = settings.model; els.key.value = settings.apiKey; els.speak.checked = settings.speak; els.searchFirst.checked = settings.searchFirst; els.settingsMessage.textContent = ''; els.dialog.showModal(); }
+function openSettings() { els.endpoint.value = settings.endpoint; els.speak.checked = settings.speak; els.searchFirst.checked = settings.searchFirst; els.settingsMessage.textContent = ''; els.dialog.showModal(); }
 function saveSettings() {
-  settings = { endpoint: els.endpoint.value.trim(), model: els.model.value.trim(), apiKey: els.key.value.trim(), speak: els.speak.checked, searchFirst: els.searchFirst.checked };
-  save(STORE.settings, settings); updateAIStatus(); els.settingsMessage.textContent = 'Settings saved in this browser.';
+  settings = { endpoint: els.endpoint.value.trim(), speak: els.speak.checked, searchFirst: els.searchFirst.checked };
+  save(STORE.settings, settings); updateAIStatus(); els.settingsMessage.textContent = 'Cloud backend URL saved in this browser.';
 }
 
 els.form.addEventListener('submit', event => { event.preventDefault(); const value = els.input.value; els.input.value = ''; els.input.style.height = 'auto'; submitMessage(value); });
@@ -187,7 +185,7 @@ els.input.addEventListener('input', () => { els.input.style.height = 'auto'; els
 els.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); els.form.requestSubmit(); } });
 $('settingsButton').addEventListener('click', openSettings);
 $('saveSettings').addEventListener('click', saveSettings);
-$('clearSettings').addEventListener('click', () => { settings = { ...DEFAULTS }; save(STORE.settings, settings); openSettings(); els.settingsMessage.textContent = 'Credentials cleared.'; updateAIStatus(); });
+$('clearSettings').addEventListener('click', () => { settings = { ...DEFAULTS }; save(STORE.settings, settings); openSettings(); els.settingsMessage.textContent = 'Cloud backend URL cleared.'; updateAIStatus(); });
 $('newChatButton').addEventListener('click', newChat);
 document.querySelectorAll('[data-prompt]').forEach(button => button.addEventListener('click', () => submitMessage(button.dataset.prompt)));
 window.addEventListener('online', updateNetwork); window.addEventListener('offline', updateNetwork);
